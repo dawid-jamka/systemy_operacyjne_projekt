@@ -1,0 +1,8 @@
+*.o
+*.txt
+museum
+director
+cashier
+technician
+visitor
+.vscode/
