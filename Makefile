@@ -1,5 +1,5 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -std=c11 -g
+CFLAGS = -Wall -Wextra -g
 
 TARGETS = museum director cashier technician visitor
 COMMON_OBJS = ipc.o logger.o
