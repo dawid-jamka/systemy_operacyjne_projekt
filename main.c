@@ -5,6 +5,7 @@
 #include <signal.h>
 #include <unistd.h>
 #include <errno.h>
+#include <sys/wait.h>
 
 #define MAX_CAPACITY 100
 #define MAX_VISITORS 500
@@ -41,6 +42,39 @@ static int parse_positive_int(const char *str, const char *name, int max_val) {
     return (int)val;
 }
 
+static int spawn_visitors(int count) {
+    int spawned = 0;
+
+    for (int i = 0; i < count && !stop_requested; i++) {
+        pid_t pid = fork();
+        if (pid == -1) {
+            perror("Blad fork");
+            break;
+        }
+
+        if (pid == 0) {
+            char id_buf[16];
+            snprintf(id_buf, sizeof(id_buf), "%d", i + 1);
+
+            execl("./visitor", "visitor", id_buf, (char *)NULL);
+            perror("Blad execl (./visitor)");
+            _exit(EXIT_FAILURE);
+        }
+
+        spawned++;
+    }
+
+    return spawned;
+}
+
+static void wait_for_children(int spawned) {
+    for (int i = 0; i < spawned; i++) {
+        int status;
+        while (wait(&status) == -1 && errno == EINTR) {
+        }
+    }
+}
+
 int main(int argc, char *argv[]) {
     if (argc != 3) {
         fprintf(stderr, "Uzycie: %s <pojemnosc_N> <liczba_zwiedzajacych>\n", argv[0]);
@@ -63,13 +97,21 @@ int main(int argc, char *argv[]) {
               "Start symulacji (pojemnosc=%d, zwiedzajacy=%d, shm=%d, sem=%d)",
               capacity, visitors_count, shm_id, sem_id);
 
-    //tymczasowa symulacja pracy symulacji
-    log_event(sem_id, SEM_LOG, "Muzeum", "Oczekiwanie na SIGINT");
-    while (!stop_requested) {
-        pause();
-    }
+   
+    int spawned = spawn_visitors(visitors_count);
+    log_event(sem_id, SEM_LOG, "Muzeum",
+              "Uruchomiono %d/%d procesow zwiedzajacych", spawned, visitors_count);
 
-    log_event(sem_id, SEM_LOG, "Muzeum", "Odebrano SIGINT czyszczenie zasobow");
+    wait_for_children(spawned);
+    
+
+    if (stop_requested) {
+        log_event(sem_id, SEM_LOG, "Muzeum",
+                  "Odebrano SIGINT - zakonczono bezpiecznie i sprzatanie IPC...");
+    } else {
+        log_event(sem_id, SEM_LOG, "Muzeum",
+                  "Wszyscy zwiedzajacy zakonczyli - sprzatanie IPC...");
+    }
 
     //usuwanie zasobow 
     ipc_detach(state);
